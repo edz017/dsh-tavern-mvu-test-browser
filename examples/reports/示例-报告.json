@@ -1,0 +1,136 @@
+{
+  "origin": "http://127.0.0.1:3082",
+  "card": "示例卡",
+  "mode": "mvu",
+  "sessionId": "example-session",
+  "warmup": {
+    "warmed": true,
+    "waitedMs": 12000
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "kind": "opening",
+      "turns": 1,
+      "rendered": {
+        "reply": {
+          "turn": 1,
+          "mode": "markdown",
+          "displayLength": 980,
+          "head": "（开场正文前 200 字）"
+        },
+        "statusViews": [],
+        "statusDom": {
+          "filledBindings": 6,
+          "emptyBindings": 0
+        }
+      }
+    },
+    {
+      "round": 1,
+      "input": "（我推门进来，把外套搭在椅背上。）\"我来了。\"",
+      "ok": true,
+      "turn": 2,
+      "verdict": "updated",
+      "delta": {
+        "好感": {
+          "from": "10",
+          "to": "13"
+        },
+        "关系": {
+          "from": "陌生人",
+          "to": "混熟"
+        }
+      },
+      "changes": [
+        {
+          "operation": "replace",
+          "path": "/stat_data/好感",
+          "before": "10",
+          "after": "13"
+        }
+      ],
+      "failures": [],
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "reason": "",
+          "turns": 2,
+          "projLen": 1002
+        }
+      ],
+      "rendered": {
+        "reply": {
+          "turn": 2,
+          "mode": "markdown",
+          "displayLength": 1002,
+          "hasHtml": false,
+          "warnings": []
+        },
+        "statusViews": [
+          {
+            "title": "状态",
+            "sourceTurn": 2,
+            "targetTurn": 2,
+            "contentLength": 4306,
+            "bindingCount": 6,
+            "hasUnresolvedTemplate": false
+          }
+        ],
+        "statusDom": {
+          "frames": [],
+          "filledBindings": 7,
+          "emptyBindings": 0,
+          "visiblePanels": 1
+        }
+      }
+    },
+    {
+      "round": 2,
+      "input": "（我在对面坐下，抬眼看向她。）\"今天怎么样？\"",
+      "ok": true,
+      "turn": 3,
+      "verdict": "unchanged",
+      "delta": {},
+      "changes": [],
+      "failures": [],
+      "attempts": [
+        {
+          "attempt": 1,
+          "ok": true,
+          "reason": "",
+          "turns": 3,
+          "projLen": 890
+        }
+      ],
+      "rendered": {
+        "reply": {
+          "turn": 3,
+          "mode": "markdown",
+          "displayLength": 890,
+          "hasHtml": false,
+          "warnings": []
+        },
+        "statusViews": [],
+        "statusDom": {
+          "frames": [],
+          "filledBindings": 7,
+          "emptyBindings": 0,
+          "visiblePanels": 1
+        }
+      }
+    }
+  ],
+  "updatedTurns": [
+    1
+  ],
+  "unchangedTurns": [
+    2
+  ],
+  "pendingTurns": [],
+  "plainTurns": [],
+  "skippedInputs": [],
+  "upstreamFailures": 0,
+  "cleaned": true
+}

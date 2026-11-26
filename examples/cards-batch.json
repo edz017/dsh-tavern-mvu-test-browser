@@ -1,0 +1,14 @@
+{
+  "cards": [
+    {
+      "name": "示例卡A",
+      "file": "example-a",
+      "steps": "examples/steps-2.json"
+    },
+    {
+      "name": "示例卡B",
+      "file": "example-b",
+      "steps": "examples/steps-2.json"
+    }
+  ]
+}

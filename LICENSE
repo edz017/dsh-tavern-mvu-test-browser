@@ -1,0 +1,43 @@
+# 非商业使用许可 / Non-Commercial License
+
+Copyright (c) 2026 dsh-tavern-mvu-test-browser contributors
+
+## 中文
+
+**允许**，无需事先申请：
+
+- 个人使用，包括在自己的机器上测试任意数量的卡
+- 修改源码，做成适合自己工作流的版本
+- 分发原版或修改版，包括打包进自己的工具集
+- 自用部署，包括公司内部自用
+
+条件只有一个：**保留本许可与原作者署名**。
+
+**需要单独授权**：
+
+- 出售本软件或它的修改版
+- 打包进付费产品或付费服务
+- 提供以本软件为核心的收费服务（含代部署、代测试）
+
+**不提供担保**。本软件按"现状"提供，作者不对使用后果承担责任——尤其不对"测试结果是否等于真实游玩表现"作任何承诺。模型行为有随机性，单次结果不构成保证。
+
+---
+
+## English
+
+**Permitted**, without prior permission:
+
+- Personal use, including testing any number of cards on your own machine
+- Modifying the source for your own workflow
+- Redistributing the original or modified version, including bundling it into your own toolset
+- Self-hosted deployment, including internal company use
+
+The only condition: **keep this license and the original attribution**.
+
+**Separate permission required**:
+
+- Selling this software or a modified version of it
+- Bundling it into a paid product or paid service
+- Offering a paid service whose core value is this software (including paid deployment or paid testing)
+
+**No warranty.** Provided "as is". The authors accept no liability for consequences of use — in particular, no guarantee that test results match real gameplay. Model behavior is stochastic; a single run is not a guarantee.
