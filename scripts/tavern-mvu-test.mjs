@@ -12,11 +12,24 @@
  *   node tavern-mvu-test.mjs --card "示例卡" --input "第一轮" "第二轮"
  *   node tavern-mvu-test.mjs --card "示例卡" --steps steps.json --out result.json
  *
+ * 清理（默认只读，必须显式加一次才真删）：
+ *   node tavern-mvu-test.mjs --purge-tests --dry-run            看会删哪些（账本内的）
+ *   node tavern-mvu-test.mjs --purge-tests                      只删账本登记过的
+ *   node tavern-mvu-test.mjs --adopt-orphans id1,id2            把确认过的账本外会话收编进账本
+ *   node tavern-mvu-test.mjs --purge-ids id1,id2                逐个点名删（不看账本）
+ *
+ * 删除规则只有一条：**账本里没有的 sessionId 永远不删**。
+ * 看起来像测试残留但不在账本的，只会上报，等你点名。
+ *
  * 退出码：0 全部轮次成功；1 有失败或报错。
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import {
+  selectDeletable,
+  selectSuspects,
+} from './lib/purge-policy.mjs'
 const require_ = createRequire(import.meta.url)
 
 const HOME = process.env.USERPROFILE || process.env.HOME || ''
@@ -79,7 +92,7 @@ function parseArgs(argv) {
     else if (a === '--purge-tests') out.purgeTests = true
     else if (a === '--dry-run') out.dryRun = true
     else if (a === '--since-hours') out.sinceHours = Number(argv[++i]) || 24
-    else if (a === '--include-test-inputs') out.includeInputs = true
+    else if (a === '--adopt-orphans') out.adoptOrphans = String(argv[++i] || '').split(',').map(x => x.trim()).filter(Boolean)
     else if (a === '--purge-ids') out.purgeIds = String(argv[++i] || '').split(',').map(x => x.trim()).filter(Boolean)
     else if (a === '--card-file') out.cardFile = argv[++i]
     else if (a === '--card-index') out.cardIndex = Number(argv[++i])
@@ -784,50 +797,15 @@ function diffVars(before, after) {
  * 只要有一条不满足就不删——宁可留下垃圾，也不能误删存档。
  */
 // 工具自己写入的测试输入特征。只有首条输入命中这些特征，才可能是测试产物。
-const TEST_INPUT_MARKERS = [
-  '（我把咖啡放到她手边的桌角上。）',
-  '（我在她旁边坐下。）',
-  '（我在她对面坐下。）',
-  '（第1轮',
-  '（第2轮',
-  '（第3轮',
-  '（第4轮',
-  '今天天气不错，陪我出去走一圈',
-  '说实话，我有点在意你',
-  '测试消息A',
-]
-
-function looksLikeTestInput(text) {
-  const value = String(text || '')
-  if (value === '') return false
-  return TEST_INPUT_MARKERS.some(marker => value.includes(marker))
-}
-
-function isTestArtifact(session, sinceMs, { includeInputs = false, ledgerIds = null } = {}) {
-  const preview = session.preview || {}
-  const turns = Number(preview.turnCount) || 0
-  const messages = Number(preview.messageCount) || 0
-  const userText = String(preview.userText || '').trim()
-  const createdAt = Number(session.createdAt) || 0
-
-  if (createdAt < sinceMs) return false
-
-  // 情形零：账本里记着"这个会话是工具建的"。账本外的 id 永远不会命中。
-  if (ledgerIds && ledgerIds.has(session.sessionId) && turns <= 4) return true
-
-  // 情形一：完全空白局（开场都没跑完，或跑完了但没人输入）
-  if (userText === '' && String(preview.replyText || '').trim() === '' && turns === 0 && messages <= 1) return true
-
-  // 情形二（需显式开启）：工具写入的测试输入。三个条件同时满足才认。
-  if (includeInputs) {
-    if (userText === '') return false
-    if (!looksLikeTestInput(userText)) return false
-    // 测试局轮次很少；超过 4 轮说明是真实游玩
-    if (turns > 4) return false
-    return true
-  }
-  return false
-}
+/**
+ * 删除判据全部来自 lib/purge-policy.mjs（唯一来源，测试也验同一份代码）。
+ * 规则只有一条：**账本里没有的 sessionId，永远不删。**
+ *
+ * 旧版用三条「特征猜测」（账本命中 / 完全空白 / 输入命中硬编码测试语），
+ * 后两条会误判——刚建还没输入的真实会话和「空白测试局」长得一样。
+ * 2026-11 有一次真实事故：把 110 轮的改卡工作台当「没有游玩价值的测试局」删了，
+ * 靠版本链才救回来。教训不是「备份很重要」，是「工具属性不能当价值判断，只有身份能」。
+ */
 
 function readLedger() {
   try {
@@ -836,17 +814,49 @@ function readLedger() {
   } catch (e) { return [] }
 }
 
+function writeLedger(list) {
+  try {
+    fs.mkdirSync(path.dirname(LEDGER_PATH), { recursive: true })
+    fs.writeFileSync(LEDGER_PATH, JSON.stringify({ version: 1, sessions: list.slice(-300) }, null, 2))
+    return true
+  } catch (e) { return false }
+}
+
 function recordTestSession(entry) {
   if (!entry || !entry.sessionId) return
   const list = readLedger().filter(x => x && x.sessionId !== entry.sessionId)
   list.push({ sessionId: entry.sessionId, cardPath: entry.cardPath || '', at: Date.now() })
-  try {
-    fs.mkdirSync(path.dirname(LEDGER_PATH), { recursive: true })
-    fs.writeFileSync(LEDGER_PATH, JSON.stringify({ version: 1, sessions: list.slice(-300) }, null, 2))
-  } catch (e) { /* 记账失败不影响测试本身 */ }
+  // 记账失败会直接导致这次会话以后删不掉（账本外一律不碰），
+  // 所以失败必须让用户知道，不能静默。
+  if (!writeLedger(list)) console.error('[警告] 测试会话账本写入失败，这个会话将留在账本外，以后不会被自动清理：' + entry.sessionId)
 }
 
-async function purgeTestSessions(page, { sinceMs, dryRun, includeInputs, ids = [] }) {
+function forgetTestSession(sessionId) {
+  const list = readLedger().filter(x => x && x.sessionId !== sessionId)
+  writeLedger(list)
+}
+
+/** 把人工确认过的账本外会话收编进账本（--adopt-orphans 用）。 */
+function adoptOrphans(entries) {
+  const list = readLedger()
+  const have = new Set(list.map(x => x && x.sessionId).filter(Boolean))
+  let added = 0
+  for (const e of entries || []) {
+    if (!e || !e.sessionId || have.has(e.sessionId)) continue
+    list.push({ sessionId: e.sessionId, cardPath: e.cardPath || '', at: Date.now(), adopted: true })
+    have.add(e.sessionId); added += 1
+  }
+  writeLedger(list)
+  return added
+}
+
+/**
+ * 删除会话。只有两种来路能走到这里：
+ *   1. --purge-tests  ：账本内的 id
+ *   2. --purge-ids    ：用户逐个点名的 id
+ * 两者以外没有第三条路。dry-run 只报告，不动手。
+ */
+async function purgeTestSessions(page, { dryRun, ids = [], sinceMs = 0 } = {}) {
   const list = await page.evaluate(async () => {
     const r = await fetch('/api/dsh-tavern/listSessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     const j = await r.json()
@@ -857,17 +867,20 @@ async function purgeTestSessions(page, { sinceMs, dryRun, includeInputs, ids = [
   })
   const ledgerIds = new Set(readLedger().map(x => x && x.sessionId).filter(Boolean))
   const explicitIds = new Set((ids || []).filter(Boolean))
+
+  // 账本外的「看起来像测试」的会话：只上报，不删。
+  const suspects = explicitIds.size ? [] : selectSuspects(list, ledgerIds, sinceMs)
+
   const targets = explicitIds.size
-    // 显式点名：只删点到的，且仍然要求轮次很少（防止误删真实存档）
-    ? list.filter(s => explicitIds.has(s.sessionId) && (Number(s.preview && s.preview.turnCount) || 0) <= 8)
-    : list.filter(s => isTestArtifact(s, sinceMs, { includeInputs, ledgerIds }))
-  const kept = list.length - targets.length
+    ? list.filter(s => explicitIds.has(s.sessionId))
+    : selectDeletable(list, ledgerIds)
+
   const removed = []
   for (const target of targets) {
+    const turns = Number(target.preview && target.preview.turnCount) || 0
     if (dryRun) {
       removed.push({ sessionId: target.sessionId, cardPath: target.cardPath,
-        firstInput: String(target.preview.userText || '').slice(0, 40),
-        turns: Number(target.preview.turnCount) || 0, dryRun: true })
+        firstInput: String(target.preview.userText || '').slice(0, 40), turns, dryRun: true })
       continue
     }
     const res = await page.evaluate(async (chatId) => {
@@ -877,17 +890,30 @@ async function purgeTestSessions(page, { sinceMs, dryRun, includeInputs, ids = [
         return j && j.ok === false ? { ok: false, why: String(j.error || '') } : { ok: true }
       } catch (e) { return { ok: false, why: String((e && e.message) || e) } }
     }, target.chatId)
-    removed.push({ sessionId: target.sessionId, cardPath: target.cardPath, firstInput: String(target.preview.userText || '').slice(0, 40), turns: Number(target.preview.turnCount) || 0, ok: res.ok, why: res.why })
+    // 删成功才销账；删失败保留记账，下次还能重试。
+    if (res.ok) forgetTestSession(target.sessionId)
+    removed.push({ sessionId: target.sessionId, cardPath: target.cardPath,
+      firstInput: String(target.preview.userText || '').slice(0, 40), turns, ok: res.ok, why: res.why })
   }
-  return { total: list.length, matched: targets.length, kept, removed }
+  return {
+    total: list.length,
+    ledgerCount: ledgerIds.size,
+    matched: targets.length,
+    kept: list.length - targets.length,
+    removed,
+    suspects,
+    suspectsNotice: suspects.length
+      ? '以下会话看起来像测试残留，但不在账本里，没有删除。确认要删请用 --purge-ids 点名，或 --adopt-orphans 先收编。'
+      : null,
+  }
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   const origin = (args.origin || DEFAULT_ORIGIN).replace(/\/$/, '')
   if (args.stepsFile) args.inputs = JSON.parse(fs.readFileSync(args.stepsFile, 'utf8'))
-  if (!args.list && !args.card && !args.purgeTests) throw new Error('需要 --card "卡名"、--list 或 --purge-tests')
-  if (!args.list && !args.purgeTests && !args.inputs.length) throw new Error('需要至少一条 --input')
+  if (!args.list && !args.card && !args.purgeTests && !(args.adoptOrphans && args.adoptOrphans.length)) throw new Error('需要 --card "卡名"、--list、--purge-tests 或 --adopt-orphans')
+  if (!args.list && !args.purgeTests && !(args.adoptOrphans && args.adoptOrphans.length) && !args.inputs.length) throw new Error('需要至少一条 --input')
 
   const browser = await chromium.launch({ headless: args.headless })
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1100 } })
@@ -899,7 +925,20 @@ async function main() {
     await waitTavern(page)
     if (args.purgeTests) {
       const sinceMs = Date.now() - (args.sinceHours || 24) * 3600 * 1000
-      report.purge = await purgeTestSessions(page, { sinceMs, dryRun: args.dryRun === true, includeInputs: args.includeInputs === true, ids: args.purgeIds || [] })
+      report.purge = await purgeTestSessions(page, { sinceMs, dryRun: args.dryRun === true, ids: args.purgeIds || [] })
+    }
+    else if (args.adoptOrphans && args.adoptOrphans.length) {
+      // 收编：把用户逐个确认过的账本外会话记进账本，之后才可能被 --purge-tests 认到。
+      // 就算现在认不到也没关系——收编本身不做任何删除。
+      const list = await page.evaluate(async () => {
+        const r = await fetch('/api/dsh-tavern/listSessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+        const j = await r.json()
+        return (j.sessions || []).map(s => ({ sessionId: s.sessionId, cardPath: s.cardPath }))
+      })
+      const wanted = new Set(args.adoptOrphans)
+      const picked = list.filter(s => wanted.has(s.sessionId))
+      const missing = [...wanted].filter(id => !list.some(s => s.sessionId === id))
+      report.adopt = { requested: args.adoptOrphans.length, adopted: adoptOrphans(picked), missing }
     }
     else if (args.list) { report.cards = await listCards(page) }
     else {
@@ -1063,7 +1102,8 @@ async function main() {
           } catch (e) { return { removed: false, why: String((e && e.message) || e) } }
         }, sessionId)
         report.cleaned = cleanup.removed === true
-        if (!report.cleaned) report.cleanupError = cleanup.why || '清理未确认'
+        if (report.cleaned) forgetTestSession(sessionId)
+        else report.cleanupError = cleanup.why || '清理未确认'
       }
     }
   } catch (e) {

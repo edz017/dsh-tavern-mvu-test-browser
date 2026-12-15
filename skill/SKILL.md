@@ -89,8 +89,10 @@ node <TOOL> --card "<卡名>" --card-file <文件名> --steps <步骤文件>
 ## 清理
 
 ```bash
-node <TOOL> --purge-tests --include-test-inputs --dry-run   # 先看会删哪些
-node <TOOL> --purge-tests --include-test-inputs             # 确认后执行
+node <TOOL> --purge-tests --dry-run   # 先看会删哪些（只认账本）
+node <TOOL> --purge-tests             # 确认后执行
+node <TOOL> --purge-ids <id,id>       # 点名删（不看账本）
+node <TOOL> --adopt-orphans <id,id>   # 收编账本外会话
 ```
 
 **永远先 `--dry-run`。**

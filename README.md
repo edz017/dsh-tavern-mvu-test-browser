@@ -242,11 +242,13 @@ node scripts/tavern-parallel.mjs --config examples/cards-batch.json --parallel 1
 测试会话默认会自动删除。中途失败留下的残留：
 
 ```bash
-node scripts/tavern-mvu-test.mjs --purge-tests --include-test-inputs --dry-run   # 先看
-node scripts/tavern-mvu-test.mjs --purge-tests --include-test-inputs             # 再删
+node scripts/tavern-mvu-test.mjs --purge-tests --dry-run   # 先看
+node scripts/tavern-mvu-test.mjs --purge-tests             # 再删
+node scripts/tavern-mvu-test.mjs --purge-ids <id,id>       # 点名删（不看账本）
+node scripts/tavern-mvu-test.mjs --adopt-orphans <id,id>   # 把确认过的账本外会话收编
 ```
 
-判据是"会话账本 + 时间窗 + 轮次 ≤ 4"。**账本外的会话一律不碰。**
+判据只有一条：**账本里登记过的 sessionId 才删。** 账本外的一律不碰；看起来像测试残留但不在账本的，只报告，等你点名。
 
 为什么用账本而不是认测试语：认特征会因为换文案失效，而 `--dry-run` 报"命中 0"看起来像没有残留，实际是认不出来。**特征会失效，身份不会。**
 
